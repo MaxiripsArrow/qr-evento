@@ -51,6 +51,7 @@ li{display:flex;gap:12px;justify-content:space-between;align-items:baseline;padd
 li .c{font-weight:600;word-break:break-all}
 li .t{color:var(--mute);white-space:nowrap}
 .hidden{display:none!important}
+.chip{display:inline-block;background:var(--mist);border-radius:999px;padding:8px 16px;margin:0 0 18px;font-size:15px}
 .foot{color:var(--mute);font-size:13px;margin-top:26px}
 </style>
 </head>
@@ -59,10 +60,11 @@ li .t{color:var(--mute);white-space:nowrap}
 <h1>Scansione QR</h1>
 <p class="sub">Scansiona il badge, aggiungi una nota, invia il modulo.</p>
 
-<div class="row">
+<div class="row" id="fornRow">
  <label class="f" for="forn">Fornitore</label>
  <input type="text" id="forn" placeholder="Nome della tua azienda" autocomplete="organization">
 </div>
+<p class="chip hidden" id="fornChip">Fornitore: <b id="fornName"></b></p>
 
 <div id="scanBox">
  <button class="scan hidden" id="liveBtn" type="button">
@@ -89,6 +91,10 @@ li .t{color:var(--mute);white-space:nowrap}
   <input type="text" id="code" placeholder="Scansiona o scrivi il codice">
  </div>
  <div class="row">
+  <label class="f" for="mail">Email</label>
+  <input type="text" id="mail" inputmode="email" placeholder="Compilata dal QR, se presente">
+ </div>
+ <div class="row">
   <label class="f" for="note">Note</label>
   <textarea id="note" placeholder="Interesse, prodotti, follow-up…"></textarea>
  </div>
@@ -107,21 +113,27 @@ li .t{color:var(--mute);white-space:nowrap}
 <script>
 {
 const FORM='https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=NQzrC7uc60-Z5VieQVx5RBlFzQH4x95KimZMq-_FgJBUNjhXSE1BQk5BSEVVMDdPQTg1SEZGTEpHSC4u';
-const P={code:'rfd5cd500122c467193f981dc3b347397',forn:'r10ee67e0fde442078b17542a7cfe0867',note:'r95810e87422f4d9d89a30ffb3738f7f7'};
+const P={code:'rfd5cd500122c467193f981dc3b347397',mail:'r2284f344c3d24a28bd61f3011d7a103b',forn:'r10ee67e0fde442078b17542a7cfe0867',note:'r95810e87422f4d9d89a30ffb3738f7f7'};
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const forn=$('forn'),code=$('code'),note=$('note'),send=$('send'),msg=$('msg');
+const forn=$('forn'),code=$('code'),mail=$('mail'),note=$('note'),send=$('send'),msg=$('msg');
 let hist=store.get('qr_hist',[]),stream=null,raf=0;
 
-forn.value=store.get('qr_forn','');
+/* fornitore: dal link (?f=Nome) se presente, altrimenti inserito a mano */
+let fromLink='';
+try{fromLink=(new URLSearchParams(location.search).get('f')||'').trim()}catch(e){}
+if(fromLink){
+ forn.value=fromLink;$('fornName').textContent=fromLink;
+ $('fornRow').classList.add('hidden');$('fornChip').classList.remove('hidden');
+}else forn.value=store.get('qr_forn','');
 const say=(t,err)=>{msg.textContent=t;msg.classList.toggle('err',!!err)};
+const findMail=t=>{const m=String(t).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);return m?m[0]:''};
 
 function update(){
  const ok=code.value.trim()&&forn.value.trim();
- const q=new URLSearchParams();
- q.set(P.code,code.value.trim());q.set(P.forn,forn.value.trim());
- if(note.value.trim())q.set(P.note,note.value.trim());
- send.href=FORM+'&'+q.toString();
+ const enc=encodeURIComponent,parts=[[P.code,code.value],[P.mail,mail.value],[P.forn,forn.value],[P.note,note.value]]
+  .filter(p=>p[1].trim()).map(p=>p[0]+'='+enc(p[1].trim()));
+ send.href=FORM+'&'+parts.join('&');
  send.setAttribute('aria-disabled',ok?'false':'true');
 }
 function renderHist(){
@@ -130,13 +142,14 @@ function renderHist(){
  $('empty').classList.toggle('hidden',hist.length>0);
 }
 function found(text){
- code.value=text;update();
+ code.value=text;mail.value=findMail(text);update();
  say(forn.value.trim()?'Codice letto. Aggiungi una nota e invia.':'Codice letto. Inserisci il nome del fornitore.');
  if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}
  note.focus();
 }
 forn.addEventListener('input',()=>{store.set('qr_forn',forn.value);update()});
-code.addEventListener('input',update);note.addEventListener('input',update);
+code.addEventListener('input',()=>{if(!mail.value.trim())mail.value=findMail(code.value);update()});
+mail.addEventListener('input',update);note.addEventListener('input',update);
 send.addEventListener('click',e=>{
  if(send.getAttribute('aria-disabled')==='true'){e.preventDefault();return}
  const d=new Date();
@@ -144,7 +157,7 @@ send.addEventListener('click',e=>{
  hist=hist.slice(0,50);store.set('qr_hist',hist);renderHist();
  say('Modulo aperto. Premi Invia nel modulo.');
 });
-$('clear').addEventListener('click',()=>{code.value='';note.value='';update();say('')});
+$('clear').addEventListener('click',()=>{code.value='';mail.value='';note.value='';update();say('')});
 
 /* decoding */
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
