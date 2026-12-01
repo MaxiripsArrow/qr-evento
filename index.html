@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scansione QR evento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm field tool, fast to use one-handed at a busy stand
+   IDEA: a badge-reader at an event desk — scan, jot, send
+   PICTURE: the big scan button / live viewfinder is the hero
+   COLOUR and TYPE: white, ink, signal green band; Space Grotesk + Inter
+   LAYOUT: single column, thumb-reachable controls, history below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e9f5ee);--mute:light-dark(#5b6270,#9fb3a8);
+--g:#00a862;--gd:light-dark(#008a50,#2fd08a);--mist:light-dark(#eafaf2,#0f2219);--line:light-dark(#dfe5e1,#21382c);--field:light-dark(#fff,#0b1a12);--err:light-dark(#c0362c,#ff8a7f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:clamp(18px,4vw,36px) 16px 48px}
+h1{font:600 clamp(26px,6vw,34px)/1.05 "Space Grotesk",Inter,sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 22px;font-size:15px}
+label.f{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input[type=text],textarea{width:100%;font:16px/1.4 Inter,sans-serif;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;min-height:48px}
+textarea{min-height:110px;resize:vertical}
+input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,.scan:focus-within{outline:3px solid var(--g);outline-offset:2px}
+.row{margin-bottom:18px}
+.scan{position:relative;display:grid;place-items:center;gap:10px;width:100%;min-height:clamp(200px,42vh,320px);border:0;border-radius:18px;background:var(--g);color:#fff;cursor:pointer;
+ font:600 22px/1.1 "Space Grotesk",sans-serif;text-align:center;padding:24px;overflow:hidden;box-shadow:0 10px 30px -14px rgba(0,120,70,.6)}
+.scan svg{width:84px;height:84px}
+.scan small{display:block;font:500 14px/1.3 Inter,sans-serif;opacity:.9;margin-top:4px}
+.scan input{position:absolute;opacity:0;width:1px;height:1px}
+.scan:active{transform:scale(.99)}
+.view{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:60vh;margin:0 auto}
+.view video{width:100%;height:100%;object-fit:cover;display:block}
+.view .frame{position:absolute;inset:18%;border:3px solid var(--g);border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.view .bar{position:absolute;left:18%;right:18%;height:2px;background:var(--g);top:30%;animation:sweep 2s ease-in-out infinite alternate}
+@keyframes sweep{to{top:70%}}
+@media (prefers-reduced-motion:reduce){.view .bar{animation:none;top:50%}}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--g);border-color:var(--g);color:#fff;width:100%;font-size:17px;min-height:54px}
+.btn.pri[aria-disabled=true]{opacity:.45;pointer-events:none}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.card{background:var(--mist);border-radius:16px;padding:18px;margin-top:18px}
+.code{font:600 18px/1.3 "Space Grotesk",sans-serif;word-break:break-all}
+.msg{font-size:14px;margin:10px 0 0;color:var(--mute);min-height:1.2em}
+.msg.err{color:var(--err)}
+h2{font:600 18px "Space Grotesk",sans-serif;margin:30px 0 8px}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:12px;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+li .c{font-weight:600;word-break:break-all}
+li .t{color:var(--mute);white-space:nowrap}
+.hidden{display:none!important}
+.foot{color:var(--mute);font-size:13px;margin-top:26px}
+</style>
+</head>
+<body>
+<main>
+<h1>Scansione QR</h1>
+<p class="sub">Scansiona il badge, aggiungi una nota, invia il modulo.</p>
+
+<div class="row">
+ <label class="f" for="forn">Fornitore</label>
+ <input type="text" id="forn" placeholder="Nome della tua azienda" autocomplete="organization">
+</div>
+
+<div id="scanBox">
+ <button class="scan hidden" id="liveBtn" type="button">
+  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h1M17 14v3h-3"/></svg></span>
+  <span>Scansiona QR<small>Inquadra il codice con la fotocamera</small></span>
+ </button>
+ <label class="scan hidden" id="photoBtn">
+  <input type="file" id="file" accept="image/*" capture="environment">
+  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h1M17 14v3h-3"/></svg></span>
+  <span>Fotografa il QR<small>Scatta una foto ravvicinata del codice</small></span>
+ </label>
+</div>
+
+<div id="viewBox" class="hidden">
+ <div class="view"><video id="vid" playsinline muted></video><div class="frame"></div><div class="bar"></div></div>
+ <div class="links"><button class="btn" id="stopBtn" type="button">Annulla</button></div>
+</div>
+
+<p class="msg" id="msg" role="status"></p>
+
+<div class="card" id="result">
+ <div class="row">
+  <label class="f" for="code">Codice QR</label>
+  <input type="text" id="code" placeholder="Scansiona o scrivi il codice">
+ </div>
+ <div class="row">
+  <label class="f" for="note">Note</label>
+  <textarea id="note" placeholder="Interesse, prodotti, follow-up…"></textarea>
+ </div>
+ <a class="btn pri" id="send" href="#" target="_blank" rel="noopener" aria-disabled="true">Apri modulo e invia</a>
+ <p class="msg">Nel modulo controlla i dati e premi <b>Invia</b>. Poi torna qui per il prossimo.</p>
+ <div class="links"><button class="btn" id="clear" type="button">Nuova scansione</button></div>
+</div>
+
+<h2>Ultime scansioni su questo telefono</h2>
+<ul id="hist"></ul>
+<p class="foot" id="empty">Nessuna scansione ancora.</p>
+<p class="foot">I dati vengono salvati solo quando invii il modulo.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const FORM='https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=NQzrC7uc60-Z5VieQVx5RBlFzQH4x95KimZMq-_FgJBUNjhXSE1BQk5BSEVVMDdPQTg1SEZGTEpHSC4u';
+const P={code:'rfd5cd500122c467193f981dc3b347397',forn:'r10ee67e0fde442078b17542a7cfe0867',note:'r95810e87422f4d9d89a30ffb3738f7f7'};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const forn=$('forn'),code=$('code'),note=$('note'),send=$('send'),msg=$('msg');
+let hist=store.get('qr_hist',[]),stream=null,raf=0;
+
+forn.value=store.get('qr_forn','');
+const say=(t,err)=>{msg.textContent=t;msg.classList.toggle('err',!!err)};
+
+function update(){
+ const ok=code.value.trim()&&forn.value.trim();
+ const q=new URLSearchParams();
+ q.set(P.code,code.value.trim());q.set(P.forn,forn.value.trim());
+ if(note.value.trim())q.set(P.note,note.value.trim());
+ send.href=FORM+'&'+q.toString();
+ send.setAttribute('aria-disabled',ok?'false':'true');
+}
+function renderHist(){
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ $('hist').innerHTML=hist.slice(0,15).map(h=>`<li><span class="c">${esc(h.c)}</span><span class="t">${esc(h.t)}</span></li>`).join('');
+ $('empty').classList.toggle('hidden',hist.length>0);
+}
+function found(text){
+ code.value=text;update();
+ say(forn.value.trim()?'Codice letto. Aggiungi una nota e invia.':'Codice letto. Inserisci il nome del fornitore.');
+ if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}
+ note.focus();
+}
+forn.addEventListener('input',()=>{store.set('qr_forn',forn.value);update()});
+code.addEventListener('input',update);note.addEventListener('input',update);
+send.addEventListener('click',e=>{
+ if(send.getAttribute('aria-disabled')==='true'){e.preventDefault();return}
+ const d=new Date();
+ hist.unshift({c:code.value.trim(),t:d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})});
+ hist=hist.slice(0,50);store.set('qr_hist',hist);renderHist();
+ say('Modulo aperto. Premi Invia nel modulo.');
+});
+$('clear').addEventListener('click',()=>{code.value='';note.value='';update();say('')});
+
+/* decoding */
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+const bd=('BarcodeDetector' in window)?(()=>{try{return new BarcodeDetector({formats:['qr_code']})}catch(e){return null}})():null;
+async function decode(src,w,h){
+ if(bd){try{const r=await bd.detect(src);if(r.length)return r[0].rawValue}catch(e){}}
+ if(!window.jsQR)return null;
+ const s=Math.min(1,1200/Math.max(w,h));cv.width=Math.round(w*s);cv.height=Math.round(h*s);
+ cx.drawImage(src,0,0,cv.width,cv.height);
+ const d=cx.getImageData(0,0,cv.width,cv.height);
+ const r=jsQR(d.data,d.width,d.height,{inversionAttempts:'attemptBoth'});
+ return r?r.data:null;
+}
+
+/* photo mode */
+$('file').addEventListener('change',async e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ say('Lettura in corso…');
+ try{
+  const img=await createImageBitmap(f);
+  const t=await decode(img,img.width,img.height);
+  t?found(t):say('QR non trovato. Riprova più vicino e con più luce, oppure scrivi il codice.',true);
+ }catch(err){say('Impossibile leggere la foto.',true)}
+ e.target.value='';
+});
+
+/* live mode */
+const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const live=!inFrame&&window.isSecureContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia;
+$(live?'liveBtn':'photoBtn').classList.remove('hidden');
+const vid=$('vid');
+function stop(){cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('viewBox').classList.add('hidden');$('scanBox').classList.remove('hidden')}
+async function tick(){
+ if(!stream)return;
+ if(vid.readyState>=2){const t=await decode(vid,vid.videoWidth,vid.videoHeight);if(t){stop();found(t);return}}
+ raf=requestAnimationFrame(tick);
+}
+$('liveBtn').addEventListener('click',async()=>{
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  vid.srcObject=stream;await vid.play();
+  $('scanBox').classList.add('hidden');$('viewBox').classList.remove('hidden');say('Inquadra il QR nel riquadro.');
+  tick();
+ }catch(err){
+  say('Fotocamera non disponibile: uso la modalità foto.',true);
+  $('liveBtn').classList.add('hidden');$('photoBtn').classList.remove('hidden');
+ }
+});
+$('stopBtn').addEventListener('click',()=>{stop();say('')});
+
+update();renderHist();
+}
+</script>
+</body>
+</html>
